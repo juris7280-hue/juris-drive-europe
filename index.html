@@ -29,6 +29,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);border-radi
 <option value="Am Erlenbach, Nobitz, Deutschland"></option><option value="Am Mühlgraben, Nobitz, Deutschland"></option><option value="Am Thomelt Grund, Nobitz, Deutschland"></option><option value="Bachgasse, Nobitz, Deutschland"></option><option value="Bauernweg, Nobitz, Deutschland"></option><option value="Hauptstraße, Nobitz, Deutschland"></option><option value="Kirchstraße, Nobitz, Deutschland"></option><option value="Kurt-Pester-Platz, Nobitz, Deutschland"></option><option value="Nordstraße, Nobitz, Deutschland"></option><option value="Randsiedlung, Nobitz, Deutschland"></option><option value="Siedlungsweg, Nobitz, Deutschland"></option><option value="Wiesenweg, Nobitz, Deutschland"></option><option value="Wilchwitzer Straße, Nobitz, Deutschland"></option>
 <option value="Jülich, Deutschland"></option><option value="Düren, Deutschland"></option><option value="Duisburg, Deutschland"></option><option value="Gießen, Deutschland"></option>
 </datalist>
+<div class="field full" style="grid-column:1/-1"><label for="placeSearch" data-i="placeSearchLabel">Meklēt veikalu vai vietu 25 km apkārtnē</label><div class="row"><input id="placeSearch" placeholder="Piemēram, Kaufland, aptieka, degvielas uzpilde" style="flex:1;min-width:190px"><button type="button" class="gold" id="searchPlaces" data-i="searchPlaces">Meklēt vietas</button></div><div class="note" data-i="placeSearchNote">Izvēlies atrasto vietu, lai tās adrese tiktu ievietota laukā „Uz”. Meklēšana ap Nobitz.</div><div id="placeResults" class="history-item" aria-live="polite"></div></div>
 <div class="field"><label data-i="distance">Attālums vienā virzienā (km)</label><input id="distance" type="number" min="0" step=".1" value="10"></div>
 <div class="field"><label data-i="tripType">Brauciena veids</label><select id="tripType"><option value="one" data-i="oneway">Vienā virzienā</option><option value="return" data-i="return">Turp un atpakaļ</option></select><div class="note" id="tripDistanceNote">Kopējais aprēķina attālums: 10 km</div></div>
 </div><div class="actions"><button class="gold" id="calcRoute" data-i="calcRoute">Aprēķināt attālumu</button></div><div class="muted" id="routeStatus" aria-live="polite"></div>
@@ -121,6 +122,25 @@ async function calculateRoute(){
   }catch(error){status.textContent=lang==='lv'?'Adreses vai maršrutu neizdevās atrast. Precizē ielas nosaukumu un mājas numuru.':'Adresse oder Route nicht gefunden. Bitte Straße und Hausnummer genauer eingeben.'}
   finally{btn.disabled=false}
 }
+async function searchNearbyPlaces(){
+ const q=$('placeSearch').value.trim(),out=$('placeResults'),btn=$('searchPlaces');
+ if(!q){out.textContent=lang==='lv'?'Ieraksti veikala vai vietas nosaukumu, piemēram, Kaufland vai aptieka.':'Bitte einen Geschäftsnamen oder Ort eingeben.';return}
+ btn.disabled=true;out.textContent=lang==='lv'?'Meklēju vietas 25 km apkārtnē…':'Suche Orte im Umkreis von 25 km…';
+ try{
+  const url='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+'&lat=50.976&lon=12.49&limit=30&lang=de';
+  const response=await fetch(url);if(!response.ok)throw new Error('Search unavailable');
+  const data=await response.json();
+  const hav=(a,b)=>{const r=6371,p=Math.PI/180,dl=(b.lat-a.lat)*p,dn=(b.lon-a.lon)*p,x=Math.sin(dl/2)**2+Math.cos(a.lat*p)*Math.cos(b.lat*p)*Math.sin(dn/2)**2;return 2*r*Math.asin(Math.sqrt(x))};
+  const origin={lat:50.976,lon:12.49};
+  const items=(data.features||[]).map(f=>{const p=f.properties||{},xy=f.geometry&&f.geometry.coordinates;if(!xy)return null;const loc={lat:xy[1],lon:xy[0]},km=hav(origin,loc);const name=p.name||p.street||p.city||q;const address=[p.street,p.housenumber,p.postcode,p.city||p.district,p.country].filter(Boolean).join(', ');return {name,address,km,loc}}).filter(x=>x&&x.address&&x.km<=25).sort((a,b)=>a.km-b.km);
+  out.innerHTML='';
+  if(!items.length){out.textContent=lang==='lv'?'Šajā meklējumā 25 km apkārtnē nekas netika atrasts. Pamēģini citu nosaukumu vai vācu kategoriju.':'Keine Treffer im Umkreis von 25 km. Bitte anderen Namen oder deutsche Kategorie versuchen.';return}
+  items.slice(0,12).forEach(item=>{const b=document.createElement('button');b.type='button';b.style.display='block';b.style.width='100%';b.style.textAlign='left';b.style.margin='6px 0';b.innerHTML='<strong>'+escapeHtml(item.name)+'</strong><br><span class="muted">'+escapeHtml(item.address)+' · '+item.km.toFixed(1)+' km</span>';b.onclick=()=>{$('to').value=item.address;$('routeStatus').textContent=(lang==='lv'?'Izvēlēta vieta: ':'Ausgewählter Ort: ')+item.name;out.innerHTML='';calculateRoute()};out.appendChild(b)});
+ }catch(e){out.textContent=lang==='lv'?'Vietu meklēšana pašlaik nav pieejama. Vari ievadīt adresi manuāli.':'Ortssuche derzeit nicht verfügbar. Adresse bitte manuell eingeben.'}
+ finally{btn.disabled=false}
+}
+$('searchPlaces').onclick=searchNearbyPlaces;
+$('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchNearbyPlaces()});
 $('calcRoute').onclick=calculateRoute;
 function routeAddresses(){const origin=$('from').value.trim(),destination=$('to').value.trim();if(!destination){alert(lang==='lv'?'Vispirms ievadi galamērķa adresi.':'Bitte zuerst das Ziel eingeben.');return null}return {origin,destination}}
 function openGoogle(){const a=routeAddresses();if(!a)return;const u='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(a.destination)+(a.origin?'&origin='+encodeURIComponent(a.origin):'')+'&travelmode=driving';window.open(u,'_blank','noopener')}
