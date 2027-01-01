@@ -32,7 +32,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);border-radi
 <div class="field"><label data-i="distance">Attālums vienā virzienā (km)</label><input id="distance" type="number" min="0" step=".1" value="10"></div>
 <div class="field"><label data-i="tripType">Brauciena veids</label><select id="tripType"><option value="one" data-i="oneway">Vienā virzienā</option><option value="return" data-i="return">Turp un atpakaļ</option></select></div>
 </div><div class="actions"><button class="primary" id="wazeNav" data-i="openWaze">Navigācija ar Waze</button><button id="googleNav" data-i="openMaps">Navigācija ar Google Maps</button></div>
-<p class="note" data-i="mapsNote">Atver izvēlēto navigācijas lietotni ar norādīto sākuma un galamērķa adresi. Attālumu kalkulatorā ievadi pēc maršruta.</p></div>
+<p class="note" data-i="mapsNote">Sāc rakstīt ielas nosaukumu vai mājas numuru — parādīsies adreses ieteikumi Nobitz apkārtnē. Vari arī ievadīt adresi pats. Attālumu kalkulatorā ievadi pēc maršruta.</p></div>
 <div class="card"><h2 data-i="car">Automašīna un degviela</h2><div class="fields">
 <div class="field"><label data-i="vehicle">Automašīna</label><input value="Peugeot 207, 2009, 1.4 benzīns" readonly></div>
 <div class="field"><label data-i="consumption">Patēriņš (L/100 km)</label><input id="consumption" type="number" min="0" step=".1" value="7.7"></div>
@@ -57,6 +57,31 @@ lv:{subtitle:'Personīgais braucienu izmaksu kalkulators',tabCalc:'Kalkulators',
 de:{subtitle:'Persönlicher Fahrkostenrechner',tabCalc:'Rechner',tabHistory:'Verlauf',tabSettings:'Einstellungen',route:'Fahrt',from:'Von / Startort',to:'Nach / Zielort',distance:'Einfache Strecke (km)',tripType:'Fahrttyp',oneway:'Einfache Fahrt',return:'Hin und zurück',openMaps:'Navigation mit Google Maps',openWaze:'Navigation mit Waze',mapsNote:'Die Entfernung anhand der Google-Maps-Route eingeben; sie wird nicht automatisch ausgelesen.',car:'Auto und Kraftstoff',vehicle:'Fahrzeug',consumption:'Verbrauch (L/100 km)',fuelPrice:'Kraftstoffpreis (€/L)',wear:'Wartung/Verschleiß (€/km)',passengers:'Fahrgäste und Zahlung',mode:'Fahrtmodus',shared:'Gemeinsame Fahrt — Kosten teilen',individual:'Einzelfahrt — ein Zahler',count:'Anzahl Fahrgäste (ohne Fahrer)',price:'Preis pro Fahrgast (€)',payer:'Name des Zahlers',waiting:'Wartezeit-Timer',start:'Start',pause:'Pause',reset:'Zurücksetzen',timerNote:'Die ersten 10 Minuten kostenlos, danach 5 €/Std. Alarm mit Ton und Sprache. Timer geöffnet lassen; im Hintergrund können Meldungen verzögert sein.',estimate:'Berechnung',fuelCost:'Kraftstoffkosten',wearCost:'Wartungskosten',waitingCost:'Wartezeit',totalCost:'Gesamtkosten',income:'Einnahmen',net:'Überschuss nach Kosten',save:'Fahrt speichern',disclaimer:'Ungefähre Berechnung zur persönlichen Kostenplanung. Kein offizieller Taxitarif und keine Rechtsberatung.',historyTitle:'Gespeicherte Fahrten',clear:'Verlauf löschen',trips:'Fahrten',hIncome:'Einnahmen',hNet:'Gesamtüberschuss',settingsTitle:'Einstellungen',settingsDesc:'Die Fahrzeugdaten sind vorläufig. Nach Erhalt des Autos tatsächlichen Verbrauch und Kraftstoffpreis aktualisieren.',privacy:'Fahrtdaten werden nur im Browser dieses Geräts gespeichert (localStorage). Beim Löschen der Browserdaten kann der Verlauf verloren gehen.',empty:'Noch keine gespeicherten Fahrten.',saved:'Fahrt gespeichert!',cleared:'Verlauf gelöscht.',started:'Wartezeit gestartet.',paused:'Timer pausiert.',alert:'10 Minuten sind vorbei. Die Wartekosten werden jetzt berechnet.',payerPrefix:'Zahler',returnShort:'Hin und zurück',oneShort:'Einfache Fahrt'}
 };
 function t(k){return (dict[lang]||dict.lv)[k]||dict.lv[k]||k}
+let addressLookupTimer;
+async function suggestAddress(input){
+  const q=input.value.trim();
+  if(q.length<2)return;
+  clearTimeout(addressLookupTimer);
+  addressLookupTimer=setTimeout(async()=>{
+    try{
+      const url='https://photon.komoot.io/api/?q='+encodeURIComponent(q+', Nobitz, Germany')+'&limit=7&lang=de';
+      const response=await fetch(url);
+      if(!response.ok)return;
+      const data=await response.json();
+      const list=$('nearbyCities');
+      list.innerHTML='';
+      (data.features||[]).forEach(feature=>{
+        const p=feature.properties||{};
+        const place=[p.street||p.name,p.housenumber,p.postcode,p.city||p.district||'Nobitz',p.country].filter(Boolean).join(', ');
+        if(place && /Nobitz|Altenburg/i.test(place)){
+          const option=document.createElement('option');option.value=place;list.appendChild(option);
+        }
+      });
+    }catch(error){/* Address suggestions are optional; manual entry remains available. */}
+  },650);
+}
+['from','to'].forEach(id=>$(id).addEventListener('input',()=>suggestAddress($(id))));
+
 function money(n){return '€'+Number(n||0).toFixed(2)}
 function km(){return Math.max(0,+$('distance').value||0)*($('tripType').value==='return'?2:1)}
 function waitSeconds(){return elapsed+(startedAt?Math.floor((Date.now()-startedAt)/1000):0)}
