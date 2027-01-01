@@ -16,7 +16,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);border-radi
 @media(max-width:650px){header{padding-top:18px}.grid,.fields{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.full{grid-column:auto}.card{padding:14px}}
 </style></head>
 <body>
-<header><div><h1>🚗 Juris <span>Drive Europe</span></h1><div class="sub" data-i="subtitle">Personīgais braucienu izmaksu kalkulators</div></div><button class="lang" id="langBtn">LV</button></header>
+<header><div><h1>🚗 Juris <span>Drive Europe</span></h1><div class="sub" data-i="subtitle">Personīgais braucienu izmaksu kalkulators</div></div></header>
 <main class="wrap">
 <nav class="tabs"><button class="active" data-tab="calc" data-i="tabCalc">Kalkulators</button><button data-tab="history" data-i="tabHistory">Vēsture</button><button data-tab="settings" data-i="tabSettings">Iestatījumi</button></nav>
 <section id="calc">
@@ -97,7 +97,7 @@ function history(){const a=JSON.parse(localStorage.getItem('jdeTrips')||'[]');$(
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 document.querySelectorAll('input,select').forEach(e=>{e.addEventListener('input',update);e.addEventListener('change',update)});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['calc','history','settings'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='history')history()});
-$('langBtn').onclick=()=>{lang=lang==='lv'?'de':'lv';$('langBtn').textContent=lang.toUpperCase();document.documentElement.lang=lang;document.querySelectorAll('[data-i]').forEach(e=>{const k=e.dataset.i;if(dict[lang][k])e.textContent=dict[lang][k]});update();history()};
+// Saskarne tiek lietota latviešu valodā.
 $('startTimer').onclick=()=>{start();};$('pauseTimer').onclick=()=>pause();$('resetTimer').onclick=()=>reset();
 $('saveTrip').onclick=()=>{const d=km(),fuel=d*(+$('consumption').value||0)/100*(+$('fuelPrice').value||0),wear=d*(+$('wear').value||0),w=waitFee(),income=(+$('count').value||1)*(+$('price').value||0),a=JSON.parse(localStorage.getItem('jdeTrips')||'[]');a.unshift({from:$('from').value,to:$('to').value,km:d,income,net:income-fuel-wear-w,date:new Date().toLocaleString()});localStorage.setItem('jdeTrips',JSON.stringify(a));alert(t('saved'));history()};$('clearHistory').onclick=()=>{if(confirm(t('clear')+'?')){localStorage.removeItem('jdeTrips');history()}};
 async function geocodeAddress(address){
