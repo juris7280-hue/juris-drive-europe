@@ -124,18 +124,21 @@ async function calculateRoute(){
 }
 async function searchNearbyPlaces(){
  const q=$('placeSearch').value.trim(),out=$('placeResults'),btn=$('searchPlaces');
- if(!q){out.textContent=lang==='lv'?'Ieraksti veikala vai vietas nosaukumu, piemēram, Kaufland vai aptieka.':'Bitte einen Geschäftsnamen oder Ort eingeben.';return}
+ if(!q){out.textContent=lang==='lv'?'Ieraksti veikala vai vietas nosaukumu, piemēram, Lidl vai aptieka.':'Bitte einen Geschäftsnamen oder Ort eingeben.';return}
  btn.disabled=true;out.textContent=lang==='lv'?'Meklēju vietas 25 km apkārtnē…':'Suche Orte im Umkreis von 25 km…';
  try{
-  const url='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+'&lat=50.976&lon=12.49&limit=30&lang=de';
-  const response=await fetch(url);if(!response.ok)throw new Error('Search unavailable');
-  const data=await response.json();
+  const center={lat:50.976,lon:12.49},rad=25000;
   const hav=(a,b)=>{const r=6371,p=Math.PI/180,dl=(b.lat-a.lat)*p,dn=(b.lon-a.lon)*p,x=Math.sin(dl/2)**2+Math.cos(a.lat*p)*Math.cos(b.lat*p)*Math.sin(dn/2)**2;return 2*r*Math.asin(Math.sqrt(x))};
-  const origin={lat:50.976,lon:12.49};
-  const items=(data.features||[]).map(f=>{const p=f.properties||{},xy=f.geometry&&f.geometry.coordinates;if(!xy)return null;const loc={lat:xy[1],lon:xy[0]},km=hav(origin,loc);const name=p.name||p.street||p.city||q;const address=[p.street,p.housenumber,p.postcode,p.city||p.district,p.country].filter(Boolean).join(', ');return {name,address,km,loc}}).filter(x=>x&&x.address&&x.km<=25).sort((a,b)=>a.km-b.km);
+  const items=[];
+  const photonUrl='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+'&lat='+center.lat+'&lon='+center.lon+'&limit=40&lang=de';
+  const pr=await fetch(photonUrl);if(pr.ok){const pd=await pr.json();(pd.features||[]).forEach(f=>{const p=f.properties||{},xy=f.geometry&&f.geometry.coordinates;if(!xy)return;const loc={lat:xy[1],lon:xy[0]},km=hav(center,loc),address=[p.street,p.housenumber,p.postcode,p.city||p.district,p.country].filter(Boolean).join(', ');if(address&&km<=25)items.push({name:p.name||p.street||q,address,km,loc})})}
+  const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const overpass='[out:json][timeout:15];(node(around:'+rad+','+center.lat+','+center.lon+')["name"~"'+escaped+'",i];way(around:'+rad+','+center.lat+','+center.lon+')["name"~"'+escaped+'",i];relation(around:'+rad+','+center.lat+','+center.lon+')["name"~"'+escaped+'",i];);out center tags;';
+  try{const ores=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(overpass));if(ores.ok){const od=await ores.json();(od.elements||[]).forEach(e=>{const p=e.tags||{},lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null||lon==null)return;const km=hav(center,{lat,lon}),address=[p['addr:street'],p['addr:housenumber'],p['addr:postcode'],p['addr:city']||p['addr:suburb']||'Germany'].filter(Boolean).join(', ');if(km<=25&&address)items.push({name:p.name||q,address,km,loc:{lat,lon}})})}}catch(e){}
+  const unique=[...new Map(items.map(x=>[(x.name+'|'+x.address).toLowerCase(),x])).values()].sort((a,b)=>a.km-b.km);
   out.innerHTML='';
-  if(!items.length){out.textContent=lang==='lv'?'Šajā meklējumā 25 km apkārtnē nekas netika atrasts. Pamēģini citu nosaukumu vai vācu kategoriju.':'Keine Treffer im Umkreis von 25 km. Bitte anderen Namen oder deutsche Kategorie versuchen.';return}
-  items.slice(0,12).forEach(item=>{const b=document.createElement('button');b.type='button';b.style.display='block';b.style.width='100%';b.style.textAlign='left';b.style.margin='6px 0';b.innerHTML='<strong>'+escapeHtml(item.name)+'</strong><br><span class="muted">'+escapeHtml(item.address)+' · '+item.km.toFixed(1)+' km</span>';b.onclick=()=>{$('to').value=item.address;$('routeStatus').textContent=(lang==='lv'?'Izvēlēta vieta: ':'Ausgewählter Ort: ')+item.name;out.innerHTML='';calculateRoute()};out.appendChild(b)});
+  if(!unique.length){out.textContent=lang==='lv'?'Lidl vai citas vietas šoreiz neizdevās atrast kartes datubāzē. Pamēģini “Lidl Altenburg” vai ievadi adresi manuāli.':'Keine Treffer. Bitte „Lidl Altenburg“ versuchen oder Adresse manuell eingeben.';return}
+  unique.slice(0,15).forEach(item=>{const b=document.createElement('button');b.type='button';b.style.display='block';b.style.width='100%';b.style.textAlign='left';b.style.margin='6px 0';b.innerHTML='<strong>'+escapeHtml(item.name)+'</strong><br><span class="muted">'+escapeHtml(item.address)+' · '+item.km.toFixed(1)+' km Luftlinie</span>';b.onclick=()=>{$('to').value=item.address;$('routeStatus').textContent=(lang==='lv'?'Izvēlēta vieta: ':'Ausgewählter Ort: ')+item.name;out.innerHTML='';calculateRoute()};out.appendChild(b)});
  }catch(e){out.textContent=lang==='lv'?'Vietu meklēšana pašlaik nav pieejama. Vari ievadīt adresi manuāli.':'Ortssuche derzeit nicht verfügbar. Adresse bitte manuell eingeben.'}
  finally{btn.disabled=false}
 }
